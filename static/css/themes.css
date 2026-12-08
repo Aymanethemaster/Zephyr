@@ -1,0 +1,26 @@
+/* Dynamic Atmospheric Theme Ambient Glow Variations */
+body.theme-clear-day {
+  --ambient-glow-1: rgba(245, 158, 11, 0.09);
+  --ambient-glow-2: rgba(56, 189, 248, 0.08);
+}
+
+body.theme-clear-night {
+  --ambient-glow-1: rgba(99, 102, 241, 0.09);
+  --ambient-glow-2: rgba(139, 92, 246, 0.06);
+}
+
+body.theme-rain {
+  --ambient-glow-1: rgba(56, 189, 248, 0.10);
+  --ambient-glow-2: rgba(59, 130, 246, 0.08);
+}
+
+body.theme-snow {
+  --ambient-glow-1: rgba(125, 211, 252, 0.10);
+  --ambient-glow-2: rgba(186, 230, 253, 0.07);
+}
+
+body.theme-thunderstorm {
+  --ambient-glow-1: rgba(168, 85, 247, 0.10);
+  --ambient-glow-2: rgba(56, 189, 248, 0.08);
+}
+

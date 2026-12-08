@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          python -m playwright install chromium
+
+      - name: Verify Python syntax
+        run: |
+          python -m py_compile app.py zephyr/__init__.py zephyr/config.py zephyr/geo.py zephyr/providers.py zephyr/resilience.py zephyr/security.py
+
+      - name: Run Backend Tests (pytest)
+        run: |
+          pytest -v
+
+      - name: Run Frontend Unit Tests (node:test)
+        run: |
+          node --test tests/test_utils.mjs tests/test_m2_stress.mjs tests/test_m2_sw_a11y_stress.mjs
+
+  deploy-smoke:
+    name: Post-Deploy Smoke Test (production)
+    needs: test
+    # Runs only after a push to main; gives Vercel time to finish deploying,
+    # then fails the build if any critical asset is not served (regression
+    # guard for the static-asset 404 incident).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Vercel deploy and verify critical assets
+        run: |
+          BASE="https://zephyr-mocha.vercel.app"
+          PATHS="/sw.js /static/css/style.css /static/css/fonts.css /static/css/tokens.css /static/css/layout.css /static/css/components.css /static/css/themes.css /static/fonts/inter-latin-400.woff2 /static/js/app.js /static/js/renderers.js /static/js/storage.js /static/js/utils.js /static/js/weather-api.js /static/js/weather-params.json /static/manifest.json /static/icons/rain.svg /static/icons/clear-day.svg /static/icons/clear-night.svg /static/icons/partly-cloudy-day-drizzle.svg /static/icons/wind-beaufort-1.svg /static/icons/uv-index-1.svg /static/icons/not-available.svg /static/icons/icon-192.png /api/health"
+
+          # Poll until the new deployment is live (up to ~5 minutes)
+          for attempt in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/health")
+            if [ "$code" = "200" ]; then break; fi
+            echo "Waiting for deployment... (attempt $attempt, /api/health -> $code)"
+            sleep 10
+          done
+
+          failed=0
+          for p in $PATHS; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE$p")
+            echo "$p -> $code"
+            if [ "$code" != "200" ]; then failed=1; fi
+          done
+
+          if [ "$failed" = "1" ]; then
+            echo "::error::Smoke test failed: one or more production assets are not being served"
+            exit 1
+          fi
+          echo "All production smoke checks passed."
